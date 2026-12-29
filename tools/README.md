@@ -2,10 +2,30 @@
 
 Outils internes pour maintenir la base de données joueurs.
 
-## `scrape-tm.js` — Sync depuis Transfermarkt
+## `build-db.js` — Reconstruire toute la base (méthode de référence)
 
-Récupère les **vraies valeurs marchandes** (pas FIFA arcade comme Sofifa) +
-postes + photos HD depuis les pages profil Transfermarkt.
+```bash
+node tools/build-db.js --cache .db-cache --fetch     # télécharge les sources
+node tools/build-db.js --cache .db-cache --verbose   # simule + rapport
+node tools/build-db.js --cache .db-cache --write     # écrit scripts/players.js
+node tools/test-guess.js                             # contrôle de cohérence
+```
+
+(Derrière un proxy : préfixer par `NODE_USE_ENV_PROXY=1`.)
+
+| Donnée | Source | Fraîcheur |
+|---|---|---|
+| Clubs, championnats, numéros, sélection | Wikipédia (API, CC BY-SA) | décembre 2026 |
+| Valeur, âge, poste, pied, taille, contrat, portrait | [dcaribou/transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets) (CC0) | juin 2026, mises à jour en pause |
+
+Un joueur sans valeur connue n'entre pas dans la base : aucune valeur n'est
+inventée. Conséquence : effectifs courts chez certains promus.
+Les compos de *Guess The Team* sont calculées depuis la base, rien à tenir à la main.
+
+## `scrape-tm.js` — ancien sync Transfermarkt
+
+⚠ Ne pas lancer sur la base actuelle : il réécrit les noms de clubs au format
+Transfermarkt (« Man City »), ce qui casse les écussons et les championnats.
 
 ### Usage
 
@@ -92,5 +112,4 @@ réseau au runtime. Tout est commité → le lien de visualisation reste stable.
 
 `.github/workflows/scrape-logos.yml` — déclenchement manuel (Actions → *Sync
 club logos* → *Run workflow*). Commit les écussons + le mapping sur la branche
-courante. **Indispensable** : le scraping doit tourner en CI (réseau complet),
-pas dans le sandbox de l'agent où Wikipedia est bloqué.
+courante. Les écussons déjà présents sont conservés sans nouvelle requête.

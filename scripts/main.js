@@ -75,14 +75,7 @@
   // ---------- Photo attach helper avec cascade d'URLs ----------
   // Tente photoUrl(p) → photoUrlFallback(p) → fallback gradient + initiales
   function attachPhoto(container, player, imgClass) {
-    // Cascade élargie : Sofifa _240 (HD) → Sofifa _120 → Fotmob → TM medium
-    const candidates = [];
-    if (player.photo)  candidates.push(player.photo);
-    if (player.sofifa) candidates.push(player.sofifa.replace(/_120\.png$/, '_240.png'));
-    if (player.sofifa) candidates.push(player.sofifa);  // fallback _120
-    if (player.fot)    candidates.push('https://images.fotmob.com/image_resources/playerimages/' + player.fot + '.png');
-    if (player.tmid)   candidates.push('https://img.a.transfermarkt.technology/portrait/medium/' + player.tmid + '-1.jpg');
-    if (player.sofa)   candidates.push('https://api.sofascore.app/api/v1/player/' + player.sofa + '/image');
+    const candidates = window.photoSources(player);
 
     // Dédoublonnage
     const seen = new Set();
@@ -418,22 +411,20 @@
 
   // Nations Coupe du Monde 2026 — CHAÎNES EXACTES de la base (sinon exclusion
   // à tort). Hôtes + sélections crédibles des 6 confédérations.
+  // Les 48 sélections réellement présentes à la Coupe du Monde 2026
+  // (libellés identiques au champ `nat` de la base).
   const WC_NATIONS = new Set([
-    // Hôtes
-    'United States', 'Mexico', 'Canada',
     // CONMEBOL
-    'Argentina', 'Brazil', 'Uruguay', 'Colombia', 'Ecuador', 'Paraguay', 'Venezuela', 'Peru', 'Chile',
+    'Argentina', 'Brazil', 'Uruguay', 'Colombia', 'Ecuador', 'Paraguay',
     // UEFA
-    'France', 'Spain', 'England', 'Germany', 'Portugal', 'Netherlands', 'Belgium', 'Italy',
-    'Croatia', 'Switzerland', 'Denmark', 'Austria', 'Türkiye', 'Ukraine', 'Poland', 'Serbia',
-    'Scotland', 'Wales', 'Czech Republic', 'Norway', 'Sweden', 'Hungary', 'Greece', 'Slovakia', 'Slovenia',
+    'France', 'Spain', 'England', 'Germany', 'Portugal', 'Netherlands', 'Belgium', 'Croatia', 'Switzerland',
+    'Austria', 'Türkiye', 'Scotland', 'Czech Republic', 'Norway', 'Sweden', 'Bosnia-Herzegovina',
     // CAF
-    'Morocco', 'Senegal', 'Egypt', 'Algeria', 'Tunisia', "Cote d'Ivoire", 'Ghana', 'Nigeria',
-    'Cameroon', 'Cape Verde', 'Mali',
+    'Morocco', 'Senegal', 'Egypt', 'Algeria', 'Tunisia', "Cote d'Ivoire", 'Ghana', 'Cape Verde', 'South Africa', 'DR Congo',
     // AFC
-    'Japan', 'Korea, South', 'Australia', 'Saudi Arabia', 'Uzbekistan', 'Jordan', 'Iraq',
+    'Japan', 'Korea, South', 'Australia', 'Saudi Arabia', 'Uzbekistan', 'Jordan', 'Iraq', 'Iran', 'Qatar',
     // CONCACAF + OFC
-    'Panama', 'Jamaica', 'Haiti', 'Curacao', 'New Zealand',
+    'United States', 'Mexico', 'Canada', 'Panama', 'Haiti', 'Curacao', 'New Zealand',
   ]);
   // Clé d'unicité d'équipe : en CdM un joueur représente sa SÉLECTION (pas son
   // club) → la règle « 1 par club » devient « 1 par sélection ».
@@ -517,7 +508,7 @@
         const note = $('#datasetNote');
         if (note) note.textContent = ds.league
           ? `Mode ${ds.label} : ${ds.data.length} personnages, valeurs estimées`
-          : `${REAL_PLAYERS.length} joueurs · données Transfermarkt saison 2025-26 · valeurs en temps réel`;
+          : `${REAL_PLAYERS.length} joueurs · clubs saison 2026-27 · valeurs marchandes juin 2026`;
       });
     }
 
@@ -4075,14 +4066,7 @@
     const card = $(sel);
     const photoBox = card.querySelector('.jp-photo');
     photoBox.innerHTML = '';
-    // Cascade FIABLE : Sofifa _240 (toujours dispo) → Fotmob → TM medium → initiales
-    // (Sofascore et TM /header/ sont parfois bloqués par CORS, on les évite ici)
-    const candidates = [];
-    if (player.sofifa) candidates.push(player.sofifa.replace(/_120\.png$/, '_240.png'));
-    if (player.sofifa) candidates.push(player.sofifa);  // fallback _120 si _240 manque
-    if (player.fot)    candidates.push('https://images.fotmob.com/image_resources/playerimages/' + player.fot + '.png');
-    if (player.tmid)   candidates.push('https://img.a.transfermarkt.technology/portrait/medium/' + player.tmid + '-1.jpg');
-    if (player.photo)  candidates.push(player.photo);
+    const candidates = window.photoSources(player);
     // dédoublonne
     const seen = new Set();
     const dedup = candidates.filter(u => u && !seen.has(u) && seen.add(u));
@@ -4723,131 +4707,47 @@
   // Variantes : club (joueurs masqués par nationalité), nation (par club)
   // Compos types pour les grands clubs / sélections
   // ============================================================
-  const GUESS_CLUB_LINEUPS = [
-    // Top 12 clubs avec leur 11 typique 2025/26
-    { team: 'Real Madrid', formation: '4-3-3', slots: [
-      { type:'GK',   name:'Courtois' }, { type:'LB', name:'Mendy' }, { type:'CB', name:'Militão' }, { type:'CB', name:'Rüdiger' }, { type:'RB', name:'Alexander-Arnold' },
-      { type:'CM', name:'Tchouaméni' }, { type:'CM', name:'Bellingham' }, { type:'CM', name:'Valverde' },
-      { type:'LW', name:'Vinicius Jr.' }, { type:'ST', name:'Mbappé' }, { type:'RW', name:'Rodrygo' },
-    ]},
-    { team: 'Manchester City', formation: '4-3-3', slots: [
-      { type:'GK', name:'Donnarumma' }, { type:'LB', name:'Gvardiol' }, { type:'CB', name:'Dias' }, { type:'CB', name:'Stones' }, { type:'RB', name:'Matheus Nunes' },
-      { type:'DM', name:'Rodri' }, { type:'CM', name:'Reijnders' }, { type:'CM', name:'Bernardo Silva' },
-      { type:'LW', name:'Doku' }, { type:'ST', name:'Haaland' }, { type:'RW', name:'Foden' },
-    ]},
-    { team: 'FC Barcelona', formation: '4-3-3', slots: [
-      { type:'GK', name:'ter Stegen' }, { type:'LB', name:'Balde' }, { type:'CB', name:'Cubarsí' }, { type:'CB', name:'Araujo' }, { type:'RB', name:'Koundé' },
-      { type:'CM', name:'Pedri' }, { type:'DM', name:'de Jong' }, { type:'CM', name:'Gavi' },
-      { type:'LW', name:'Raphinha' }, { type:'ST', name:'Lewandowski' }, { type:'RW', name:'Yamal' },
-    ]},
-    { team: 'Arsenal', formation: '4-3-3', slots: [
-      { type:'GK', name:'Raya' }, { type:'LB', name:'Calafiori' }, { type:'CB', name:'Saliba' }, { type:'CB', name:'Gabriel' }, { type:'RB', name:'White' },
-      { type:'DM', name:'Rice' }, { type:'CM', name:'Ødegaard' }, { type:'CM', name:'Havertz' },
-      { type:'LW', name:'Martinelli' }, { type:'ST', name:'Gyökeres' }, { type:'RW', name:'Saka' },
-    ]},
-    { team: 'Liverpool', formation: '4-3-3', slots: [
-      { type:'GK', name:'Alisson' }, { type:'LB', name:'Kerkez' }, { type:'CB', name:'van Dijk' }, { type:'CB', name:'Konaté' }, { type:'RB', name:'Frimpong' },
-      { type:'CM', name:'Mac Allister' }, { type:'DM', name:'Gravenberch' }, { type:'CM', name:'Wirtz' },
-      { type:'LW', name:'Gakpo' }, { type:'ST', name:'Isak' }, { type:'RW', name:'Salah' },
-    ]},
-    { team: 'Paris SG', formation: '4-3-3', slots: [
-      { type:'GK', name:'Chevalier' }, { type:'LB', name:'Mendes' }, { type:'CB', name:'Marquinhos' }, { type:'CB', name:'Pacho' }, { type:'RB', name:'Hakimi' },
-      { type:'CM', name:'Vitinha' }, { type:'DM', name:'Neves' }, { type:'CM', name:'Zaïre-Emery' },
-      { type:'LW', name:'Doué' }, { type:'ST', name:'Dembélé' }, { type:'RW', name:'Barcola' },
-    ]},
-    { team: 'Bayern Munich', formation: '4-2-3-1', slots: [
-      { type:'GK', name:'Neuer' }, { type:'LB', name:'Davies' }, { type:'CB', name:'Upamecano' }, { type:'CB', name:'Kim' }, { type:'RB', name:'Kimmich' },
-      { type:'DM', name:'Pavlovic' }, { type:'CM', name:'Goretzka' }, { type:'AM', name:'Musiala' },
-      { type:'LW', name:'Luis Díaz' }, { type:'ST', name:'Kane' }, { type:'RW', name:'Olise' },
-    ]},
-    { team: 'Inter', formation: '3-5-2', slots: [
-      { type:'GK', name:'Sommer' }, { type:'CB', name:'Bastoni' }, { type:'CB', name:'Acerbi' }, { type:'CB', name:'Pavard' },
-      { type:'LWB', name:'Dimarco' }, { type:'CM', name:'Mkhitaryan' }, { type:'CM', name:'Çalhanoğlu' }, { type:'CM', name:'Barella' }, { type:'RWB', name:'Dumfries' },
-      { type:'ST', name:'Thuram' }, { type:'ST', name:'Lautaro Martínez' },
-    ]},
-    { team: 'Juventus', formation: '3-5-2', slots: [
-      { type:'GK', name:'Di Gregorio' }, { type:'CB', name:'Bremer' }, { type:'CB', name:'Gatti' }, { type:'CB', name:'Kalulu' },
-      { type:'LWB', name:'Cambiaso' }, { type:'CM', name:'Locatelli' }, { type:'CM', name:'McKennie' }, { type:'CM', name:'Koopmeiners' }, { type:'RWB', name:'Weah' },
-      { type:'ST', name:'Vlahović' }, { type:'ST', name:'Yıldız' },
-    ]},
-    { team: 'Atlético Madrid', formation: '4-4-2', slots: [
-      { type:'GK', name:'Oblak' }, { type:'LB', name:'Hancko' }, { type:'CB', name:'José Giménez' }, { type:'CB', name:'Le Normand' }, { type:'RB', name:'Llorente' },
-      { type:'LM', name:'Gallagher' }, { type:'CM', name:'Koke' }, { type:'CM', name:'Barrios' }, { type:'RM', name:'Griezmann' },
-      { type:'ST', name:'Alvarez' }, { type:'ST', name:'Sørloth' },
-    ]},
-    { team: 'Chelsea', formation: '4-2-3-1', slots: [
-      { type:'GK', name:'Robert Sánchez' }, { type:'LB', name:'Cucurella' }, { type:'CB', name:'Colwill' }, { type:'CB', name:'Chalobah' }, { type:'RB', name:'James' },
-      { type:'DM', name:'Caicedo' }, { type:'CM', name:'Enzo Fernández' }, { type:'AM', name:'Palmer' },
-      { type:'LW', name:'Pedro Neto' }, { type:'ST', name:'João Pedro' }, { type:'RW', name:'Estêvão' },
-    ]},
-    { team: 'Tottenham', formation: '4-3-3', slots: [
-      { type:'GK', name:'Vicario' }, { type:'LB', name:'Udogie' }, { type:'CB', name:'Romero' }, { type:'CB', name:'van de Ven' }, { type:'RB', name:'Porro' },
-      { type:'DM', name:'Bissouma' }, { type:'CM', name:'Bentancur' }, { type:'CM', name:'Sarr' },
-      { type:'LW', name:'Kudus' }, { type:'ST', name:'Richarlison' }, { type:'RW', name:'Brennan Johnson' },
-    ]},
-    { team: 'Newcastle', formation: '4-3-3', slots: [
-      { type:'GK', name:'Pope' }, { type:'LB', name:'Hall' }, { type:'CB', name:'Burn' }, { type:'CB', name:'Schär' }, { type:'RB', name:'Trippier' },
-      { type:'CM', name:'Bruno Guimarães' }, { type:'DM', name:'Tonali' }, { type:'CM', name:'Joelinton' },
-      { type:'LW', name:'Gordon' }, { type:'ST', name:'Woltemade' }, { type:'RW', name:'Barnes' },
-    ]},
-    { team: 'Napoli', formation: '4-3-3', slots: [
-      { type:'GK', name:'Meret' }, { type:'LB', name:'Spinazzola' }, { type:'CB', name:'Buongiorno' }, { type:'CB', name:'Rrahmani' }, { type:'RB', name:'Di Lorenzo' },
-      { type:'CM', name:'De Bruyne' }, { type:'DM', name:'Lobotka' }, { type:'CM', name:'McTominay' },
-      { type:'LW', name:'Neres' }, { type:'ST', name:'Højlund' }, { type:'RW', name:'Politano' },
-    ]},
-    { team: 'AC Milan', formation: '4-2-3-1', slots: [
-      { type:'GK', name:'Maignan' }, { type:'LB', name:'Estupiñán' }, { type:'CB', name:'Tomori' }, { type:'CB', name:'Pavlović' }, { type:'RB', name:'Saelemaekers' },
-      { type:'DM', name:'Modrić' }, { type:'CM', name:'Fofana' }, { type:'AM', name:'Loftus-Cheek' },
-      { type:'LW', name:'Leão' }, { type:'ST', name:'Giménez' }, { type:'RW', name:'Pulisic' },
-    ]},
-  ];
-  const GUESS_NATION_LINEUPS = [
-    { team: 'France', formation: '4-3-3', slots: [
-      { type:'GK', name:'Maignan' }, { type:'LB', name:'Theo Hernández' }, { type:'CB', name:'Saliba' }, { type:'CB', name:'Upamecano' }, { type:'RB', name:'Koundé' },
-      { type:'DM', name:'Tchouaméni' }, { type:'CM', name:'Camavinga' }, { type:'CM', name:'Rabiot' },
-      { type:'LW', name:'Mbappé' }, { type:'ST', name:'Kolo Muani' }, { type:'RW', name:'Dembélé' },
-    ]},
-    { team: 'Espagne', formation: '4-3-3', slots: [
-      { type:'GK', name:'Simón' }, { type:'LB', name:'Cucurella' }, { type:'CB', name:'Le Normand' }, { type:'CB', name:'Laporte' }, { type:'RB', name:'Carvajal' },
-      { type:'DM', name:'Rodri' }, { type:'CM', name:'Pedri' }, { type:'CM', name:'Fabián Ruiz' },
-      { type:'LW', name:'Nico Williams' }, { type:'ST', name:'Morata' }, { type:'RW', name:'Yamal' },
-    ]},
-    { team: 'Angleterre', formation: '4-3-3', slots: [
-      { type:'GK', name:'Pickford' }, { type:'LB', name:'Lewis' }, { type:'CB', name:'Stones' }, { type:'CB', name:'Guéhi' }, { type:'RB', name:'Walker' },
-      { type:'DM', name:'Rice' }, { type:'CM', name:'Bellingham' }, { type:'CM', name:'Mainoo' },
-      { type:'LW', name:'Foden' }, { type:'ST', name:'Kane' }, { type:'RW', name:'Saka' },
-    ]},
-    { team: 'Brésil', formation: '4-3-3', slots: [
-      { type:'GK', name:'Ederson' }, { type:'LB', name:'Wendell' }, { type:'CB', name:'Militão' }, { type:'CB', name:'Marquinhos' }, { type:'RB', name:'Danilo' },
-      { type:'DM', name:'Casemiro' }, { type:'CM', name:'Bruno Guimarães' }, { type:'CM', name:'Lucas Paquetá' },
-      { type:'LW', name:'Vinicius Jr.' }, { type:'ST', name:'Endrick' }, { type:'RW', name:'Rodrygo' },
-    ]},
-    { team: 'Allemagne', formation: '4-2-3-1', slots: [
-      { type:'GK', name:'ter Stegen' }, { type:'LB', name:'Raum' }, { type:'CB', name:'Rüdiger' }, { type:'CB', name:'Tah' }, { type:'RB', name:'Kimmich' },
-      { type:'DM', name:'Andrich' }, { type:'CM', name:'Goretzka' }, { type:'AM', name:'Wirtz' },
-      { type:'LW', name:'Gnabry' }, { type:'ST', name:'Havertz' }, { type:'RW', name:'Musiala' },
-    ]},
-    { team: 'Portugal', formation: '4-3-3', slots: [
-      { type:'GK', name:'Diogo Costa' }, { type:'LB', name:'Mendes' }, { type:'CB', name:'Dias' }, { type:'CB', name:'António Silva' }, { type:'RB', name:'Cancelo' },
-      { type:'DM', name:'João Palhinha' }, { type:'CM', name:'Bruno Fernandes' }, { type:'CM', name:'Vitinha' },
-      { type:'LW', name:'Bernardo Silva' }, { type:'ST', name:'Cristiano Ronaldo' }, { type:'RW', name:'Leão' },
-    ]},
-    { team: 'Pays-Bas', formation: '4-3-3', slots: [
-      { type:'GK', name:'Verbruggen' }, { type:'LB', name:'Aké' }, { type:'CB', name:'van Dijk' }, { type:'CB', name:'de Vrij' }, { type:'RB', name:'Dumfries' },
-      { type:'DM', name:'Schouten' }, { type:'CM', name:'Reijnders' }, { type:'CM', name:'Gravenberch' },
-      { type:'LW', name:'Gakpo' }, { type:'ST', name:'Depay' }, { type:'RW', name:'Simons' },
-    ]},
-    { team: 'Argentine', formation: '4-3-3', slots: [
-      { type:'GK', name:'Emiliano Martínez' }, { type:'LB', name:'Tagliafico' }, { type:'CB', name:'Romero' }, { type:'CB', name:'Otamendi' }, { type:'RB', name:'Molina' },
-      { type:'DM', name:'Paredes' }, { type:'CM', name:'Enzo Fernández' }, { type:'CM', name:'Mac Allister' },
-      { type:'LW', name:'Nico González' }, { type:'ST', name:'Alvarez' }, { type:'RW', name:'Messi' },
-    ]},
-    { team: 'Italie', formation: '4-3-3', slots: [
-      { type:'GK', name:'Donnarumma' }, { type:'LB', name:'Dimarco' }, { type:'CB', name:'Bastoni' }, { type:'CB', name:'Calafiori' }, { type:'RB', name:'Di Lorenzo' },
-      { type:'DM', name:'Locatelli' }, { type:'CM', name:'Barella' }, { type:'CM', name:'Pellegrini' },
-      { type:'LW', name:'Chiesa' }, { type:'ST', name:'Retegui' }, { type:'RW', name:'Politano' },
-    ]},
-  ];
+  // Compos construites depuis la base (pas de liste écrite à la main à tenir
+  // à jour) : pour chaque poste de la formation, le joueur le mieux coté.
+  const GUESS_NATIONS = {
+    'France':'France','Spain':'Espagne','England':'Angleterre','Brazil':'Brésil','Germany':'Allemagne',
+    'Portugal':'Portugal','Netherlands':'Pays-Bas','Argentina':'Argentine','Italy':'Italie','Belgium':'Belgique',
+    'Croatia':'Croatie','Morocco':'Maroc','Senegal':'Sénégal',"Cote d'Ivoire":"Côte d'Ivoire",'Norway':'Norvège',
+    'Sweden':'Suède','Denmark':'Danemark','Türkiye':'Turquie','Austria':'Autriche','Switzerland':'Suisse',
+    'Uruguay':'Uruguay','Colombia':'Colombie','Serbia':'Serbie','Ukraine':'Ukraine','Nigeria':'Nigeria',
+    'Scotland':'Écosse','Japan':'Japon','Algeria':'Algérie','Ecuador':'Équateur','Ghana':'Ghana','Poland':'Pologne',
+  };
+  const GUESS_NEAR = {   // postes de repli quand aucun titulaire naturel
+    LB:['LB','LWB','LM','CB'], RB:['RB','RWB','RM','CB'], CB:['CB'], DM:['DM','CM'], CM:['CM','DM','AM'],
+    AM:['AM','CM','SS','LW','RW'], LW:['LW','LM','SS','RW'], RW:['RW','RM','SS','LW'], ST:['ST','CF','SS'], GK:['GK'],
+  };
+  function guessLineup(team, players, formation) {
+    const slots = window.FORMATIONS[formation].slots, used = new Set(), out = new Array(slots.length);
+    let score = 0;
+    // 1er passage : vrai poste ; ensuite repli de plus en plus large
+    for (let d = 0; d < 5; d++) slots.forEach((sl, i) => {
+      if (out[i]) return;
+      const want = (GUESS_NEAR[sl.type] || [sl.type])[d];
+      const p = want && players.find(x => !used.has(x.id) && x.posMain.includes(want));
+      if (p) { used.add(p.id); out[i] = { type: sl.type, name: p.name, player: p }; score += p.value * (d ? 0.7 : 1); }
+    });
+    return out.includes(undefined) || Array.from(out).some(x => !x) ? null : { team, formation, slots: out, score };
+  }
+  const _guessPools = {};
+  function guessPool(variant) {
+    if (_guessPools[variant]) return _guessPools[variant];
+    const club = variant === 'club', groups = {};
+    window.PLAYERS.slice().sort((a, b) => b.value - a.value).forEach(p => {
+      if (!p.tmid) return;
+      if (club ? !TOP5_LEAGUES.includes(p.league) : !GUESS_NATIONS[p.nat]) return;
+      const k = club ? p.club : p.nat;
+      (groups[k] = groups[k] || []).push(p);
+    });
+    return _guessPools[variant] = Object.entries(groups).map(([k, l]) =>
+      ['4-3-3', '4-2-3-1'].map(f => guessLineup(club ? k : GUESS_NATIONS[k], l, f)).filter(Boolean)
+        .sort((a, b) => b.score - a.score)[0])
+      .filter(Boolean).sort((a, b) => b.score - a.score).slice(0, club ? 30 : 24);
+  }
 
   let guessState = null;
   // Drapeaux emoji par pays
@@ -4895,7 +4795,10 @@
     'Burkina Faso':'bf','DR Congo':'cd','Gabon':'ga','Angola':'ao','Mozambique':'mz',
     'Cape Verde':'cv','Gambia':'gm','Togo':'tg','Benin':'bj','Zambia':'zm',
     'Uzbekistan':'uz','Jordan':'jo','Iraq':'iq','Costa Rica':'cr','Panama':'pa',
-    'Honduras':'hn','Jamaica':'jm','Haiti':'ht','Curacao':'cw','Suriname':'sr',
+    'Honduras':'hn',"Cote d'Ivoire":'ci','Korea, South':'kr','Ireland':'ie','The Gambia':'gm','Congo':'cg',
+    'Guinea-Bissau':'gw','South Africa':'za','Comoros':'km','Central African Republic':'cf','Equatorial Guinea':'gq',
+    'Luxembourg':'lu','Cyprus':'cy','Dominican Republic':'do','Indonesia':'id','Madagascar':'mg','Sierra Leone':'sl',
+    'Zimbabwe':'zw','Libya':'ly','Syria':'sy','Liberia':'lr','Burundi':'bi','Kenya':'ke','Niger':'ne','Malta':'mt','Moldova':'md','Kazakhstan':'kz','Azerbaijan':'az','Jamaica':'jm','Haiti':'ht','Curacao':'cw','Suriname':'sr',
   };
   // Élément drapeau : image flagcdn (fallback emoji si nation inconnue)
   function flagEl(nationality) {
@@ -4914,52 +4817,6 @@
       .replace(/ø/gi, 'o').replace(/å/gi, 'a').replace(/[æ]/gi, 'ae')
       .replace(/ł/gi, 'l').replace(/[đð]/gi, 'd').replace(/ı/gi, 'i')
       .replace(/ß/gi, 'ss').toLowerCase().replace(/\s+/g, ' ').trim();
-  }
-  // Retrouve un joueur de la DB depuis un nom de compo (tolérant aux accents)
-  function findGuessPlayer(name) {
-    const q = normName(name);
-    if (!q) return null;
-    const P = window.PLAYERS;
-    let p = P.find(x => normName(x.name) === q);
-    if (p) return p;
-    p = P.find(x => { const n = normName(x.name); return n.endsWith(' ' + q) || n === q; });
-    if (p) return p;
-    const ql = q.split(' ').pop();
-    p = P.find(x => normName(x.name).split(' ').pop() === ql);
-    return p || null;
-  }
-  // Joueurs ABSENTS de la base (2500 entrées) : nat + club fournis à la main
-  // pour que Guess affiche toujours drapeau/écusson (jamais de fallback vide).
-  const GUESS_DB_FIX = {
-    'Messi':             { nat: 'Argentina',   club: 'Inter Miami' },
-    'Cristiano Ronaldo': { nat: 'Portugal',    club: 'Al-Nassr' },
-    'Neuer':             { nat: 'Germany',     club: 'Bayern Munich' },
-    'Pickford':          { nat: 'England',     club: 'Everton' },
-    'Martinelli':        { nat: 'Brazil',      club: 'Arsenal' },
-    'Zaïre-Emery':       { nat: 'France',      club: 'Paris SG' },
-    'Dumfries':          { nat: 'Netherlands', club: 'Inter' },
-    'de Vrij':           { nat: 'Netherlands', club: 'Inter' },
-    'Aké':               { nat: 'Netherlands', club: 'Manchester City' },
-    'Depay':             { nat: 'Netherlands', club: 'Corinthians' },
-    'Gatti':             { nat: 'Italy',       club: 'Juventus' },
-    'Koke':              { nat: 'Spain',       club: 'Atlético Madrid' },
-    'Bentancur':         { nat: 'Uruguay',     club: 'Tottenham' },
-    'Burn':              { nat: 'England',     club: 'Newcastle' },
-    'Schär':             { nat: 'Switzerland', club: 'Newcastle' },
-    'Trippier':          { nat: 'England',     club: 'Newcastle' },
-    'Meret':             { nat: 'Italy',       club: 'Napoli' },
-    'Rrahmani':          { nat: 'Kosovo',      club: 'Napoli' },
-    'Di Lorenzo':        { nat: 'Italy',       club: 'Napoli' },
-    'Politano':          { nat: 'Italy',       club: 'Napoli' },
-    'Wendell':           { nat: 'Brazil',      club: 'São Paulo' },
-    'Danilo':            { nat: 'Brazil',      club: 'Flamengo' },
-    'Andrich':           { nat: 'Germany',     club: 'Bayer Leverkusen' },
-    'Cancelo':           { nat: 'Portugal',    club: 'Al-Hilal' },
-    'Otamendi':          { nat: 'Argentina',   club: 'River Plate' },
-  };
-  // Méta d'affichage (nat/club) d'un slot : DB d'abord, sinon override
-  function guessMeta(name) {
-    return findGuessPlayer(name) || GUESS_DB_FIX[name] || null;
   }
   // Badge club court : initiales (max 4 chars) avec accent couleur
   function clubBadge(club) {
@@ -5036,7 +4893,7 @@
   const GUESS_SECONDS = 20;
   function stopGuessTimer() { if (guessTimer) { clearInterval(guessTimer); guessTimer = null; } }
   function startGuess(variant, mode, players) {
-    const pool = variant === 'club' ? GUESS_CLUB_LINEUPS : GUESS_NATION_LINEUPS;
+    const pool = guessPool(variant);
     guessState = {
       variant,
       mode: mode || 'solo',
@@ -5060,7 +4917,7 @@
     stopGuessTimer();
     const s = guessState;
     if (s.idx >= s.pool.length) {
-      s.pool = (s.variant === 'club' ? GUESS_CLUB_LINEUPS : GUESS_NATION_LINEUPS).slice().sort(() => Math.random() - 0.5);
+      s.pool = guessPool(s.variant).slice().sort(() => Math.random() - 0.5);
       s.idx = 0;
     }
     const target = s.pool[s.idx];
@@ -5109,7 +4966,7 @@
     target.slots.forEach((slotData, i) => {
       const formSlot = formation.slots[i];
       if (!formSlot) return;
-      const playerData = guessMeta(slotData.name);
+      const playerData = slotData.player;
       const slot = el('div', { class: 'gp-slot', style: `left:${formSlot.x}%; top:${formSlot.y}%` });
       const bubble = el('div', { class: 'gp-bubble' });
       if (s.variant === 'club') {
@@ -5180,15 +5037,15 @@
   }
   function updateSuggestions() {
     const s = guessState;
-    const q = $('#guessInput').value.trim().toLowerCase();
+    const q = normName($('#guessInput').value);
     const sugg = $('#guessSuggestions');
     sugg.innerHTML = '';
     if (q.length < 1) return;
     // Pool des réponses possibles
     const pool = s.variant === 'club'
       ? Array.from(new Set(PLAYERS.map(p => p.club).filter(Boolean)))
-      : Array.from(new Set(PLAYERS.map(p => p.nat).filter(Boolean)));
-    const matches = pool.filter(name => name.toLowerCase().includes(q)).slice(0, 6);
+      : Object.values(GUESS_NATIONS).sort();
+    const matches = pool.filter(name => normName(name).includes(q)).slice(0, 6);
     matches.forEach(name => {
       const it = el('div', { class: 'guess-suggestion' }, name);
       it.onclick = () => { $('#guessInput').value = name; sugg.innerHTML = ''; submitGuessAnswer(); };
@@ -5199,8 +5056,8 @@
     const s = guessState;
     if (!s || !s._target) return;
     stopGuessTimer();
-    const ans = $('#guessInput').value.trim().toLowerCase();
-    const target = s._target.team.toLowerCase();
+    const ans = normName($('#guessInput').value);
+    const target = normName(s._target.team);
     const fb = $('#guessFeedback');
     if (ans === target || target.includes(ans) && ans.length >= 4) {
       s.score++;
@@ -5597,8 +5454,11 @@
   }
 
   function init() {
+    const nb = PLAYERS.length.toLocaleString('fr-FR');
+    const tag = document.querySelector('.topbar-tagline');
+    if (tag) tag.textContent = `/ moteur de raisonnement tactique · ${nb} joueurs`;
     const note = $('#datasetNote');
-    if (note) note.textContent = `${PLAYERS.length} joueurs · données Transfermarkt saison 2025-26 · valeurs marchandes en temps réel`;
+    if (note) note.textContent = `${nb} joueurs · clubs saison 2026-27 · valeurs marchandes juin 2026`;
 
     buildHero();
     initScrollReveal();
