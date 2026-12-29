@@ -34,7 +34,7 @@ const ARGS = process.argv.slice(2);
 const DRY = ARGS.includes('--check');
 const FORCE = ARGS.includes('--force');
 
-const UA = 'DrafterLogoBot/1.0 (https://github.com/ndiayetaha918-ux/claude; football drafter game)';
+const UA = 'DrafterDataRefresh/1.0 (football game data refresh)';
 const DELAY_MS = 800;
 
 // -------- Liste curée : nom utilisé dans players.js -> titre Wikipédia + alias éventuels --------
@@ -118,6 +118,50 @@ const CLUBS = [
   { name: 'Boca Juniors',      title: 'Boca Juniors' },
   { name: 'Celtic',            title: 'Celtic F.C.' },
   { name: 'Rangers',           title: 'Rangers F.C.' },
+  // — clubs 2026-27 (fichier relevé dans l'infobox Wikipédia) —
+  { name: '1. FC Köln', title: '1. FC Köln', file: 'File:Wappen 1 FC Koeln.svg' },
+  { name: 'Alavés', title: 'Deportivo Alavés', file: 'File:Deportivo Alaves logo (2020).svg' },
+  { name: 'Angers', title: 'Angers SCO', file: 'File:Angers Sporting Club de l\'Ouest logo.svg' },
+  { name: 'Augsburg', title: 'FC Augsburg', file: 'File:FC Augsburg logo.svg' },
+  { name: 'Auxerre', title: 'AJ Auxerre', file: 'File:AJAuxerreLogo.svg' },
+  { name: 'Borussia Mönchengladbach', title: 'Borussia Mönchengladbach', file: 'File:Borussia Mönchengladbach logo.svg' },
+  { name: 'Brest', title: 'Stade Brestois 29', file: 'File:Stade Brestois 29 logo.svg' },
+  { name: 'Cagliari', title: 'Cagliari Calcio', file: 'File:Cagliari Calcio 1920.svg' },
+  { name: 'Celta Vigo', title: 'RC Celta de Vigo', file: 'File:RC Celta de Vigo logo.svg' },
+  { name: 'Coventry City', title: 'Coventry City F.C.', file: 'File:Coventry City FC crest.svg' },
+  { name: 'Deportivo La Corogne', title: 'Deportivo de A Coruña', file: 'File:RC Deportivo A Coruña logo 2026.svg' },
+  { name: 'Elche', title: 'Elche CF', file: 'File:Elche CF logo.svg' },
+  { name: 'Elversberg', title: 'SV Elversberg', file: 'File:SV Elversberg Logo 2021.svg' },
+  { name: 'Espanyol', title: 'RCD Espanyol', file: 'File:RCD Espanyol crest.svg' },
+  { name: 'Freiburg', title: 'SC Freiburg', file: 'File:SC Freiburg logo.svg' },
+  { name: 'Frosinone', title: 'Frosinone Calcio', file: 'File:Frosinone Calcio logo.svg' },
+  { name: 'Genoa', title: 'Genoa CFC', file: 'File:Genoa CFC crest.svg' },
+  { name: 'Getafe', title: 'Getafe CF', file: 'File:Getafe logo.svg' },
+  { name: 'Hamburg', title: 'Hamburger SV', file: 'File:HSV-Logo.svg' },
+  { name: 'Hoffenheim', title: 'TSG 1899 Hoffenheim', file: 'File:Logo TSG Hoffenheim.svg' },
+  { name: 'Hull City', title: 'Hull City A.F.C.', file: 'File:Hull City A.F.C. logo.svg' },
+  { name: 'Ipswich Town', title: 'Ipswich Town F.C.', file: 'File:Ipswich Town.svg' },
+  { name: 'Le Havre', title: 'Le Havre AC', file: 'File:Le Havre AC logo.svg' },
+  { name: 'Le Mans', title: 'Le Mans FC', file: 'File:Le Mans FC logo.svg' },
+  { name: 'Lecce', title: 'US Lecce', file: 'File:US Lecce crest.svg' },
+  { name: 'Levante', title: 'Levante UD', file: 'File:Levante Unión Deportiva, S.A.D. logo.svg' },
+  { name: 'Lorient', title: 'FC Lorient', file: 'File:FC Lorient logo.svg' },
+  { name: 'Mainz 05', title: '1. FSV Mainz 05', file: 'File:1. FSV Mainz 05 logo.svg' },
+  { name: 'Monza', title: 'AC Monza', file: 'File:AC Monza logo (2021).svg' },
+  { name: 'Málaga', title: 'Málaga CF', file: 'File:Málaga CF.svg' },
+  { name: 'Osasuna', title: 'CA Osasuna', file: 'File:CA Osasuna 2024 crest.svg' },
+  { name: 'Paderborn', title: 'SC Paderborn 07', file: 'File:SC Paderborn 07 Logo new.svg' },
+  { name: 'Parma', title: 'Parma Calcio 1913', file: 'File:Logo Parma Calcio 1913 (adozione 2016).svg' },
+  { name: 'Racing Santander', title: 'Racing de Santander', file: 'File:Racing de Santander logo.svg' },
+  { name: 'Rayo Vallecano', title: 'Rayo Vallecano', file: 'File:Rayo Vallecano logo.svg' },
+  { name: 'Sassuolo', title: 'US Sassuolo Calcio', file: 'File:US Sassuolo Calcio logo.svg' },
+  { name: 'Schalke 04', title: 'FC Schalke 04', file: 'File:FC Schalke 04 Logo.svg' },
+  { name: 'Strasbourg', title: 'RC Strasbourg Alsace', file: 'File:Racing Club de Strasbourg logo.svg' },
+  { name: 'Toulouse', title: 'Toulouse FC', file: 'File:Toulouse FC 2018 logo.svg' },
+  { name: 'Udinese', title: 'Udinese Calcio', file: 'File:Udinese Calcio logo.svg' },
+  { name: 'Union Berlin', title: '1. FC Union Berlin', file: 'File:1. FC Union Berlin Logo.svg' },
+  { name: 'Venezia', title: 'Venezia FC', file: 'File:Venezia FC crest.svg' },
+  { name: 'Werder Bremen', title: 'SV Werder Bremen', file: 'File:SV-Werder-Bremen-Logo.svg' },
 ];
 
 // -------- helpers --------
@@ -213,7 +257,19 @@ async function main() {
   const map = {};
   let ok = 0, fail = 0;
 
+  // Écussons déjà présents : on garde l'entrée sans repasser par le réseau
+  global.window = {};
+  if (fs.existsSync(MAP_PATH)) require(MAP_PATH);
+  const known = global.window.CLUB_LOGOS || {};
+
   for (const club of CLUBS) {
+    const had = known[club.name];
+    if (had && !FORCE && fs.existsSync(path.join(ROOT, had))) {
+      map[club.name] = had;
+      for (const a of (club.aliases || [])) map[a] = had;
+      ok++;
+      continue;
+    }
     try {
       const src = await resolveImage(club.title, club.name, club.file);
       if (!src) { console.log('✗ pas d\'image  ', club.name, '(' + club.title + ')'); fail++; await sleep(DELAY_MS); continue; }
