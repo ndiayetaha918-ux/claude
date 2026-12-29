@@ -16,10 +16,12 @@ node tools/test-guess.js                             # contrôle de cohérence
 | Donnée | Source | Fraîcheur |
 |---|---|---|
 | Clubs, championnats, numéros, sélection | Wikipédia (API, CC BY-SA) | décembre 2026 |
-| Valeur, âge, poste, pied, taille, contrat, portrait | [dcaribou/transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets) (CC0) | juin 2026, mises à jour en pause |
+| Valeur marchande | `m.dongqiudi.com/en/market-values` (mêmes montants que Transfermarkt, vérifiés sur 43 joueurs cités par la presse) | décembre 2026, mise à jour quotidienne |
+| Âge, poste, pied, taille, contrat, portrait | [dcaribou/transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets) (CC0), sinon Wikipédia | juin 2026, mises à jour en pause |
 
 Un joueur sans valeur connue n'entre pas dans la base : aucune valeur n'est
-inventée. Conséquence : effectifs courts chez certains promus.
+inventée. `--audit` liste les plus gros écarts et les joueurs restés à juin.
+Pour rafraîchir les valeurs, vider le dossier `values/` du cache avant `--fetch`.
 Les compos de *Guess The Team* sont calculées depuis la base, rien à tenir à la main.
 
 ## `scrape-tm.js` — ancien sync Transfermarkt

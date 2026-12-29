@@ -5,8 +5,10 @@
    Sources (publiées pour être réutilisées, aucune page scrapée) :
    - Wikipédia (API, CC BY-SA) : clubs des 8 championnats 2026-27 et
      effectifs actuels → club, championnat, numéro
-   - dcaribou/transfermarkt-datasets (CC0) : valeur marchande, date de
-     naissance, nationalité, poste, pied, taille, contrat, clubs passés
+   - m.dongqiudi.com/en/market-values : valeurs marchandes du jour, club par
+     club (identiques aux mises à jour Transfermarkt, contrôlées ci-dessous)
+   - dcaribou/transfermarkt-datasets (CC0) : date de naissance, nationalité,
+     poste, pied, taille, contrat, clubs passés ; valeur de secours
 
    Usage :
      node tools/build-db.js --cache <dossier> --fetch   télécharge
@@ -31,6 +33,8 @@ const MIN_SQUAD = 14;         // on complète les petits clubs jusqu'à cet effe
 
 const UA = 'DrafterDataRefresh/1.0 (football game data refresh)';
 const DATASET = 'https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/';
+const VALUES = 'https://m.dongqiudi.com/en/market-values/';
+const VALUE_LEAGUES = { 4: 'Premier League', 3: 'La Liga', 5: 'Bundesliga', 9: 'Serie A', 12: 'Ligue 1', 15: 'Süper Lig', 197: 'Saudi Pro League', 1: 'Eredivisie' };
 const SEASON = '2026–27';
 const LEAGUES = {
   'Premier League': [`${SEASON} Premier League`, 20],
@@ -89,6 +93,10 @@ const GROUP = { Goalkeeper:'GK', Defender:'DF', Midfield:'MF', Attack:'FW' };
 // Noms Wikipédia qu'aucune règle ne rapproche du jeu de données
 const ALIAS = { 'Eli Junior Kroupi': 'Junior Kroupi', 'Sávio': 'Savinho' };
 
+// Joueurs absents des pages « valeurs », relevés dans la presse (mise à jour Transfermarkt du
+// 10/12/2026 : 90min.de/letztes-marktwert-update-2026-fur-die-bundesliga-die-grossten-gewinner-verlierer)
+const PRESS = { 'Ibrahim Maza': 65, 'Younes Ebnoutalib': 28 };
+
 // ---------- Utilitaires ----------
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -142,7 +150,24 @@ async function cachedPages(titles) {
     await sleep(1500);
   }
 }
+async function fetchValues() {
+  const dir = path.join(CACHE, 'values'); fs.mkdirSync(dir, { recursive: true });
+  const get = async k => {
+    const f = path.join(dir, k.replace('/', '_') + '.html');
+    if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8');
+    for (let n = 0; n < 4; n++) {
+      const r = await fetch(VALUES + k, { headers: { 'User-Agent': UA } });
+      if (r.ok) { const t = await r.text(); fs.writeFileSync(f, t); await sleep(1200); return t; }
+      if (r.status === 403) throw new Error('valeurs : accès refusé, on s\'arrête');
+      await sleep(1000 * (+r.headers.get('retry-after') || 20));
+    }
+    throw new Error('valeurs : ' + k);
+  };
+  for (const id of Object.keys(VALUE_LEAGUES))
+    for (const t of new Set([...(await get(id)).matchAll(/market-values\/team\/(\d+)"/g)].map(m => m[1]))) await get('team/' + t);
+}
 async function fetchAll() {
+  await fetchValues();
   fs.mkdirSync(path.join(CACHE, 'ds'), { recursive: true });
   for (const n of ['players', 'transfers']) {
     const f = path.join(CACHE, 'ds', n + '.csv.gz');
@@ -153,6 +178,7 @@ async function fetchAll() {
   }
   await cachedPages(Object.values(LEAGUES).map(l => l[0]));
   await cachedPages(clubList().map(c => c.page));
+  await cachedPages([...new Set(build().needInfo)]);   // fiches des joueurs absents du jeu de données
 }
 
 // ---------- Wikipédia : clubs et effectifs ----------
@@ -214,7 +240,7 @@ function squadOf(club) {
     const title = lk ? lk[1] : nm; let shown = (lk ? lk[2] || lk[1] : nm).replace(/['{}\[\]]{2,}/g, '').trim();
     shown = ALIAS[shown] || shown;
     const born = title.match(/born[^)]*?(\d{4})/);
-    out.push({ shown, title: title.replace(/\s*\([^)]*\)/g, '').trim(), born: born ? +born[1] : null, no: parseInt(args.no, 10) || null,
+    out.push({ shown, link: lk ? lk[1].split('#')[0].trim() : null, title: title.replace(/\s*\([^)]*\)/g, '').trim(), born: born ? +born[1] : null, no: parseInt(args.no, 10) || null,
       nat: NAT[(args.nat || '').toUpperCase()] || args.nat || null, pos: (args.pos || '').toUpperCase().slice(0, 2), loanIn: /loan from/i.test(args.other || ''), young });
   }
   return out;
@@ -258,6 +284,76 @@ function resolve(e, idx, clubIds) {
   return best([...cands], 6);
 }
 
+// Fiche Wikipédia d'un joueur : naissance, taille, poste précis
+const WPOS = [[/goalkeeper/, ['GK']], [/(centre|center|central)[- ]?(back|defen)/, ['CB']], [/left[- ](wing[- ])?back/, ['LB']], [/right[- ](wing[- ])?back/, ['RB']],
+  [/full[- ]?back/, ['RB']], [/defensive mid/, ['DM']], [/attacking mid/, ['AM']], [/left mid/, ['LM']], [/right mid/, ['RM']], [/left wing/, ['LW']], [/right wing/, ['RW']],
+  [/winger/, ['RW']], [/second striker/, ['SS']], [/striker|(centre|center)[- ]forward/, ['ST', 'CF']], [/midfielder/, ['CM']], [/defender/, ['CB']], [/forward/, ['ST', 'CF']]];
+function wikiInfo(link) {
+  if (!link || !fs.existsSync(wikiFile(link))) return null;
+  const t = page(link).text, g = re => (t.match(re) || [])[1] || '';
+  const d = t.match(/birth[ _]date[^|}]*(?:\|\s*[md]f\s*=\s*\w+)?\s*\|\s*(\d{4})\s*\|\s*(\d+)\s*\|\s*(\d+)/i), h = t.match(/height\s*=\s*\{\{[^}]*?m\s*=\s*([12]\.\d+)/i);
+  const raw = g(/\|\s*position\s*=\s*([^\n]+)/i).toLowerCase().replace(/<[^>]*>/g, ' ');
+  // le poste cité en premier l'emporte
+  const hit = WPOS.map(([re, v]) => [raw.search(re), v]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0])[0];
+  return { dob: d ? new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])) : null, height: h ? Math.round(+h[1] * 100) : null, pos: hit ? hit[1] : null };
+}
+
+// ---------- Valeurs du jour ----------
+const unhtml = t => t.replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(+c)).replace(/&#x([0-9a-f]+);/gi, (_, c) => String.fromCodePoint(parseInt(c, 16)))
+  .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const euros = t => { const m = t.match(/€([\d.,]+)(bn|m|k)?/); return m ? +m[1].replace(',', '') * ({ bn: 1000, m: 1, k: 0.001 }[m[2]] || 1e-6) : 0; };
+function liveValues() {
+  const dir = path.join(CACHE, 'values'), by = new Map();
+  if (!fs.existsSync(dir)) return [];
+  for (const f of fs.readdirSync(dir).filter(f => f.startsWith('team_'))) {
+    const t = fs.readFileSync(path.join(dir, f), 'utf8'), team = f.match(/\d+/)[0], name = unhtml((t.match(/<h1[^>]*>([^<]*?) player market values/) || [])[1] || '');
+    for (const m of t.matchAll(/<td class="x"><a href="\/en\/player\/(\d+)">([^<]+)<\/a><\/td><td>([^<]*)<\/td><td>(\d*)[^<]*<\/td><td><b>([^<]+)/g))
+      by.set(m[1], { id: m[1], name: unhtml(m[2]), n: norm(unhtml(m[2]).replace(/\./g, '. ')), team, club: name, grp: { G: 'GK', D: 'DF', M: 'MF', F: 'FW' }[m[3][0]], age: +m[4] || null, value: euros(m[5]) });
+  }
+  return [...by.values()];
+}
+const ageOn = (dob, d) => { let a = d.getUTCFullYear() - dob.getUTCFullYear(); if ((d.getUTCMonth() - dob.getUTCMonth() || d.getUTCDate() - dob.getUTCDate()) < 0) a--; return a; };
+// Attribue à chaque joueur (candidats {names, grp, age, c}) sa valeur du jour
+function matchValues(list, live) {
+  const idx = new Map(), add = (k, v) => { if (!idx.has(k)) idx.set(k, new Set()); idx.get(k).add(v); };
+  live.forEach(v => v.n.split(' ').forEach(w => add(w, v)));
+  // similarité des noms : 4 identique, 3 mêmes mots, 2 nom court contenu ou initiale + nom, 1 un mot long commun
+  const sim = (a, b) => {
+    if (a === b) return 4; if (bagKey(a) === bagKey(b) || a.replace(/ /g, '') === b.replace(/ /g, '')) return 3.5;
+    const x = a.split(' '), y = b.split(' '), [s, l] = x.length <= y.length ? [x, y] : [y, x];
+    if (s.every(w => l.includes(w))) return s.length > 1 ? 3 : 2;
+    // « A. García » : initiale + nom de famille
+    if (s.length === 2 && s[0].length === 1 && l[0][0] === s[0] && l.includes(s[1])) return 2;
+    const c = s.filter(w => w.length > 3 && l.includes(w));
+    if (c.length && x[0][0] === y[0][0]) return 2; return c.length ? 1 : 0;
+  };
+  const pairs = p => { const cand = new Set(p.names.flatMap(n => n.split(' ')).flatMap(w => [...(idx.get(w) || [])]));
+    return [...cand].map(v => [Math.max(...p.names.map(n => sim(n, v.n))), v]).filter(x => x[0]); };
+  // 1. quelle page « valeurs » correspond à quel club ? vote des noms identiques
+  const votes = new Map();
+  list.forEach(p => pairs(p).forEach(([k, v]) => { if (k < 3 || (p.age && v.age && Math.abs(p.age - v.age) > 1)) return;
+    if (!votes.has(p.c)) votes.set(p.c, {}); const o = votes.get(p.c); o[v.team] = (o[v.team] || 0) + 1; }));
+  const teamOf = new Map([...votes].map(([c, o]) => [c, Object.entries(o).sort((a, b) => b[1] - a[1])[0][0]]));
+  // 2. score de chaque paire, puis attribution du meilleur score au moins bon
+  const all = [];
+  list.forEach(p => pairs(p).forEach(([k, v]) => {
+    const same = teamOf.get(p.c) === v.team, d = p.age && v.age ? Math.abs(p.age - v.age) : null;
+    if ((p.grp === 'GK') !== (v.grp === 'GK')) return;
+    if (d !== null && d > 1 && !(same && k >= 3 && d <= 3)) return;
+    if (same ? k + (d === 0 ? 1 : 0) < 2 : !(k >= 3 && d !== null && d <= 1) && !(k === 2 && d === 0 && p.grp === v.grp && p.names.some(n => n.split(' ').pop() === v.n.split(' ').pop()) && p.names.some(n => / /.test(n)) && / /.test(v.n))) return;
+    all.push([k * 2 + (same ? 4 : 0) + (d === 0 ? 2 : d === 1 ? 1 : 0) + (p.grp === v.grp ? 1 : 0), p, v, same]);
+  }));
+  all.sort((a, b) => b[0] - a[0]);
+  const used = new Set();
+  for (const [score, p, v, same] of all) if (!p.live && !used.has(v.id)) { p.live = v; p.liveScore = score; p.liveSame = same; used.add(v.id); }
+  // 3. reste d'un même club : même âge, même ligne, valeur voisine, et un seul candidat de chaque côté
+  const left = list.filter(p => !p.live && p.age && p.june), rest = live.filter(v => !used.has(v.id)), guess = [];
+  const ok = (p, v) => teamOf.get(p.c) === v.team && p.age === v.age && p.grp === v.grp && v.value <= p.june * 2 && v.value >= p.june / 2;
+  left.forEach(p => { const vs = rest.filter(v => ok(p, v)); if (vs.length === 1 && left.filter(q => ok(q, vs[0])).length === 1) guess.push([p, vs[0]]); });
+  guess.forEach(([p, v]) => { p.live = v; p.liveSame = true; p.weak = true; used.add(v.id); });
+  return { used, teamOf, weak: guess.map(([p, v]) => `${p.names[0]} = ${v.name} ${p.june}→${v.value} (${v.club})`) };
+}
+
 // ---------- Construction ----------
 function build() {
   const rows = dataset('players').filter(r => +r.last_season >= 2023);
@@ -282,7 +378,7 @@ function build() {
   for (const c of clubs) for (const e of c.squad) {
     const r = resolve(e, idx, new Set(c.id ? [c.id] : []));
     if (e.young && !(r && r.current_club_id === c.id && +r.market_value_in_eur >= 5e6)) { e.skip = true; continue; }
-    if (!r) { unresolved.push(`${e.shown} (${c.name})`); continue; }
+    if (!r) { unresolved.push({ e, c }); continue; }
     const other = taken.get(r.player_id);
     if (other) {               // cité par deux clubs : le prêt entrant puis la page la plus récente gagnent
       if (other.c === c || other.e.loanIn || (!e.loanIn && other.c.ts >= c.ts)) continue;
@@ -290,6 +386,17 @@ function build() {
     }
     const pick = { e, r, c }; taken.set(r.player_id, pick); picks.push(pick);
   }
+
+  // Valeur du jour ; à défaut, celle de juin 2026 du jeu de données
+  const live = liveValues();
+  const cand = picks.map(p => ({ p, c: p.c, grp: GROUP[p.r.position] || p.e.pos, names: [...new Set([norm(p.e.shown), norm(p.e.title), norm(p.r.name)])],
+    age: p.r.date_of_birth ? ageOn(new Date(p.r.date_of_birth.replace(' ', 'T') + 'Z'), TODAY) : null }));
+  cand.forEach(x => { x.june = (+x.p.r.market_value_in_eur || 0) / 1e6; });
+  // Joueurs absents du jeu de données (promus, jeunes) : effectif Wikipédia + valeur du jour
+  const extra = unresolved.map(u => { const i = wikiInfo(u.e.link); return { u, i, c: u.c, grp: u.e.pos, names: [...new Set([norm(u.e.shown), norm(u.e.title)])],
+    age: i && i.dob ? ageOn(i.dob, TODAY) : null }; });
+  const { used, teamOf, weak } = matchValues([...cand, ...extra], live);
+  cand.forEach(x => { x.p.live = x.live; x.p.liveSame = x.liveSame; x.p.press = !x.live && PRESS[x.p.r.name]; x.p.v = x.live ? x.live.value : x.p.press || (+x.p.r.market_value_in_eur || 0) / 1e6; });
 
   // Clubs passés (hors équipes de jeunes), nommés comme dans le jeu
   const nameById = new Map(clubs.filter(c => c.id).map(c => [c.id, c.name]));
@@ -303,8 +410,8 @@ function build() {
   });
 
   const ids = new Set(), out = [];
-  const make = ({ e, r, c }) => {
-    const old = prev.get(r.player_id), eur = +r.market_value_in_eur || 0, m = eur / 1e6;
+  const make = ({ e, r, c, v: m }) => {
+    const old = prev.get(r.player_id);
     const value = m >= 8 ? Math.round(m) : Math.max(0.1, Math.round(m * 10) / 10);
     const dob = r.date_of_birth && new Date(r.date_of_birth.replace(' ', 'T') + 'Z');
     let age = dob ? TODAY.getUTCFullYear() - dob.getUTCFullYear() : 25;
@@ -325,32 +432,56 @@ function build() {
   };
   for (const c of clubs) {
     c.squad = c.squad.filter(e => !e.skip);
-    const l = picks.filter(p => p.c === c).sort((a, b) => (+b.r.market_value_in_eur || 0) - (+a.r.market_value_in_eur || 0));
+    const l = picks.filter(p => p.c === c).sort((a, b) => b.v - a.v);
     c.found = l.length;
     const keepers = l.filter(p => p.r.position === 'Goalkeeper').slice(0, 2);   // tout club reste jouable
-    l.forEach((p, i) => { const v = (+p.r.market_value_in_eur || 0) / 1e6; if (v >= MIN_VALUE || (v > 0 && (i < MIN_SQUAD || keepers.includes(p)))) out.push(make(p)); });
+    l.forEach((p, i) => { const v = p.v; if (v >= MIN_VALUE || (v > 0 && (i < MIN_SQUAD || keepers.includes(p)))) out.push(make(p)); });
   }
+  const added = [], needInfo = [];
+  extra.filter(x => x.live && x.liveSame && x.live.value >= 0.5).forEach(({ u: { e, c }, i, live: v, age }) => {
+    if (e.link && !i) needInfo.push(e.link);
+    const main = (i && i.pos) || { GK: ['GK'], DF: ['CB'], MF: ['CM'], FW: ['ST', 'CF'] }[e.pos] || ['CM'];
+    let id = slug(e.shown); if (ids.has(id)) id += '-' + slug(c.name); ids.add(id);
+    const p = { id, name: e.shown, age: age || v.age || 24, nat: e.nat, club: c.name, league: c.league, value: v.value >= 8 ? Math.round(v.value) : Math.round(v.value * 10) / 10,
+      positions: main, former: [], posMain: main, posSec: [] };
+    if (e.no) p.shirt = e.no; if (i && i.height) p.height = i.height;
+    out.push(p); added.push(p);
+  });
   out.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   // Même nom mais nationalité différente : rapprochements à relire
   const doubt = picks.filter(p => p.e.nat && p.r.country_of_citizenship && p.e.nat !== p.r.country_of_citizenship
     && p.r.current_club_id !== p.c.id).map(p => `${p.e.shown} ${p.e.nat} ↔ ${p.r.name} ${p.r.country_of_citizenship} [${p.r.current_club_name}] (${p.c.name})`);
-  return { out, clubs, unresolved, rows, taken, doubt, prev };
+  return { out, clubs, unresolved, rows, taken, doubt, prev, picks, live, used, teamOf, weak, added, needInfo };
 }
 
-function report({ out, clubs, unresolved, rows, taken, doubt }) {
+function report({ out, clubs, unresolved, rows, taken, doubt, picks, live, used, teamOf, weak, added, needInfo }) {
+  console.log(`ajoutés hors jeu de données : ${added.length} ; fiches Wikipédia à télécharger : ${needInfo.length} ; rapprochés par déduction :`, weak.join(', '));
+  const inDb = picks.filter(p => out.some(o => o.tmid === p.r.player_id));
+  for (const min of [40, 20, 10, 1]) { const l = inDb.filter(p => p.v >= min); console.log(`valeur du jour, ≥ ${min} M€ : ${l.filter(p => p.live || p.press).length}/${l.length}`); }
+  const old = inDb.filter(p => !p.live && !p.press).sort((a, b) => b.v - a.v);
+  console.log('restés à la valeur de juin :', old.slice(0, has('verbose') ? 400 : 25).map(p => `${p.r.name} ${p.v} (${p.c.name})`).join(', '));
+  const teams = new Set(teamOf.values());
+  const free = live.filter(v => !used.has(v.id) && teams.has(v.team) && v.value >= 1).sort((a, b) => b.value - a.value);
+  console.log(`valeurs non attribuées (${free.length}) :`, free.slice(0, has('verbose') ? 400 : 25).map(v => `${v.name} ${v.value} ${v.age} (${v.club})`).join(', '));
   console.log(`${out.length} joueurs, ${clubs.length} clubs`);
   const L = {}; out.forEach(p => { (L[p.league] = L[p.league] || []).push(p); });
   for (const l in L) console.log(`  ${l} : ${L[l].length}`);
   const entries = clubs.reduce((s, c) => s + c.squad.length, 0);
   console.log(`rapprochés : ${taken.size}/${entries} ; non trouvés : ${unresolved.length}`);
-  const weak = clubs.filter(c => c.squad.length < 18 || c.found / c.squad.length < 0.8 || !out.some(p => p.club === c.name && p.positions[0] === 'GK'));
-  if (weak.length) console.log('clubs à contrôler :', weak.map(c => `${c.name} ${c.found}/${c.squad.length}`).join(', '));
+  const thin = clubs.filter(c => c.squad.length < 18 || c.found / c.squad.length < 0.8 || !out.some(p => p.club === c.name && p.positions[0] === 'GK'));
+  if (thin.length) console.log("clubs à contrôler :", thin.map(c => `${c.name} ${c.found}/${c.squad.length}`).join(', '));
   const oldest = clubs.slice().sort((a, b) => a.ts < b.ts ? -1 : 1).slice(0, 5);
   console.log('pages les moins récentes :', oldest.map(c => `${c.name} ${c.ts.slice(0, 10)}`).join(', '));
   const miss = rows.filter(r => +r.market_value_in_eur >= 25e6 && +r.last_season >= 2025 && !taken.has(r.player_id)).sort((a, b) => b.market_value_in_eur - a.market_value_in_eur);
   console.log(`cotés ≥ 25 M€ absents de la base (${miss.length}) :`, miss.map(r => `${r.name} ${r.market_value_in_eur / 1e6} [${r.current_club_name}]`).join(', '));
+  if (has('audit')) {
+    const j = p => (+p.r.market_value_in_eur || 0) / 1e6, L = picks.filter(p => p.live && Math.max(p.v, j(p)) >= 5);
+    const show = p => `${p.r.name} = ${p.live.name} ${j(p)}→${p.v} (${p.c.name} / ${p.live.club})`;
+    console.log('\n-- plus gros écarts\n' + L.sort((a, b) => Math.abs(Math.log((b.v || .1) / (j(b) || .1))) - Math.abs(Math.log((a.v || .1) / (j(a) || .1)))).slice(0, 60).map(show).join('\n'));
+    console.log('\n-- club différent dans la source\n' + picks.filter(p => p.live && !p.liveSame).sort((a, b) => b.v - a.v).slice(0, 60).map(show).join('\n'));
+  }
   if (has('verbose')) console.log(`rapprochements à relire (${doubt.length}) :\n  ` + doubt.join('\n  '));
-  if (has('verbose')) console.log('non trouvés :', unresolved.join(', '));
+  if (has('verbose')) console.log('non trouvés :', unresolved.map(u => `${u.e.shown} (${u.c.name})`).join(', '));
 }
 
 function write({ out }) {
@@ -358,7 +489,7 @@ function write({ out }) {
   const i = lines.findIndex(l => l.startsWith('window.PLAYERS = '));
   const head = ['// Drafter — base joueurs, saison 2026-27 (générée par tools/build-db.js, ne pas éditer à la main)',
     `// ${out.length} joueurs, 8 championnats. Clubs : Wikipédia (CC BY-SA), relevés le ${TODAY.toISOString().slice(0, 10)}.`,
-    '// Valeurs en M€, âge, poste, contrat : dcaribou/transfermarkt-datasets (CC0), valeurs de juin 2026.'];
+    `// Valeurs en M€ relevées le ${TODAY.toISOString().slice(0, 10)} (m.dongqiudi.com). Âge, poste, contrat : dcaribou/transfermarkt-datasets (CC0).`];
   fs.writeFileSync(DB_PATH, [...head, 'window.PLAYERS = ' + JSON.stringify(out) + ';', ...lines.slice(i + 1)].join('\n'));
   console.log('écrit :', DB_PATH);
 }

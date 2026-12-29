@@ -508,7 +508,7 @@
         const note = $('#datasetNote');
         if (note) note.textContent = ds.league
           ? `Mode ${ds.label} : ${ds.data.length} personnages, valeurs estimées`
-          : `${REAL_PLAYERS.length} joueurs · clubs saison 2026-27 · valeurs marchandes juin 2026`;
+          : `${REAL_PLAYERS.length} joueurs · clubs saison 2026-27 · valeurs marchandes au 28 décembre 2026`;
       });
     }
 
@@ -4738,7 +4738,6 @@
     if (_guessPools[variant]) return _guessPools[variant];
     const club = variant === 'club', groups = {};
     window.PLAYERS.slice().sort((a, b) => b.value - a.value).forEach(p => {
-      if (!p.tmid) return;
       if (club ? !TOP5_LEAGUES.includes(p.league) : !GUESS_NATIONS[p.nat]) return;
       const k = club ? p.club : p.nat;
       (groups[k] = groups[k] || []).push(p);
@@ -5458,7 +5457,7 @@
     const tag = document.querySelector('.topbar-tagline');
     if (tag) tag.textContent = `/ moteur de raisonnement tactique · ${nb} joueurs`;
     const note = $('#datasetNote');
-    if (note) note.textContent = `${nb} joueurs · clubs saison 2026-27 · valeurs marchandes juin 2026`;
+    if (note) note.textContent = `${nb} joueurs · clubs saison 2026-27 · valeurs marchandes au 28 décembre 2026`;
 
     buildHero();
     initScrollReveal();

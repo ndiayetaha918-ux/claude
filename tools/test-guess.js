@@ -20,11 +20,15 @@ const count = (k) => PLAYERS.reduce((m, p) => (m[p[k]] = (m[p[k]] || 0) + 1, m),
 const EXPECTED = { 'Premier League': 20, 'La Liga': 20, 'Bundesliga': 18, 'Serie A': 20, 'Ligue 1': 18, 'Süper Lig': 18, 'Saudi Pro League': 18, 'Eredivisie': 18 };
 check('nombre de clubs par championnat', Object.entries(EXPECTED).filter(([l, n]) => new Set(PLAYERS.filter(p => p.league === l).map(p => p.club)).size !== n).map(x => x[0]));
 check('un club = un seul championnat', Object.keys(count('club')).filter(c => new Set(PLAYERS.filter(p => p.club === c).map(p => p.league)).size > 1));
-for (const k of ['id', 'tmid']) check(k + ' uniques', Object.entries(count(k)).filter(x => x[1] > 1).map(x => x[0]));
+for (const k of ['id', 'tmid']) check(k + ' uniques', Object.entries(count(k)).filter(x => x[1] > 1 && x[0] !== 'undefined').map(x => x[0]));
 check('champs valides', PLAYERS.filter(p => !(p.value > 0) || !(p.age > 14 && p.age < 46) || !p.nat || !p.posMain.length).map(p => p.name));
 const noGK = Object.keys(count('club')).filter(c => !PLAYERS.some(p => p.club === c && p.posMain[0] === 'GK'));
 if (noGK.length) console.log('⚠ sans gardien coté dans la source : ' + noGK.join(', '));   // promus, pas une erreur du code
 check('chaque club a un écusson présent sur le disque', Object.keys(count('club')).filter(c => !CLUB_LOGOS[c] || !fs.existsSync(path.join(ROOT, CLUB_LOGOS[c]))));
+
+// Valeurs publiées par la presse après la mise à jour Transfermarkt de décembre 2026
+const REF = { 'Lamine Yamal': 250, 'Erling Haaland': 220, 'Michael Olise': 200, 'Jude Bellingham': 200, 'Khvicha Kvaratskhelia': 130, 'Antonio Nusa': 70, 'Jamal Musiala': 50, 'Rodrygo': 40, 'Joshua Kimmich': 30, 'Jonathan Tah': 22 };
+check('valeurs de référence', Object.entries(REF).filter(([n, v]) => (PLAYERS.find(p => p.name === n) || {}).value !== v).map(x => x[0]));
 
 // --- Guess The Team : on exécute le vrai code de main.js ---
 const TOP5_LEAGUES = eval(between('const TOP5_LEAGUES = ', ';').slice('const TOP5_LEAGUES = '.length));
