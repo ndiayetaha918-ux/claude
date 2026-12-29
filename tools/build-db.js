@@ -287,15 +287,19 @@ function resolve(e, idx, clubIds) {
 // Fiche Wikipédia d'un joueur : naissance, taille, poste précis
 const WPOS = [[/goalkeeper/, ['GK']], [/(centre|center|central)[- ]?(back|defen)/, ['CB']], [/left[- ](wing[- ])?back/, ['LB']], [/right[- ](wing[- ])?back/, ['RB']],
   [/full[- ]?back/, ['RB']], [/defensive mid/, ['DM']], [/attacking mid/, ['AM']], [/left mid/, ['LM']], [/right mid/, ['RM']], [/left wing/, ['LW']], [/right wing/, ['RW']],
-  [/winger/, ['RW']], [/second striker/, ['SS']], [/striker|(centre|center)[- ]forward/, ['ST', 'CF']], [/midfielder/, ['CM']], [/defender/, ['CB']], [/forward/, ['ST', 'CF']]];
+  [/winger/, ['RW']], [/second striker/, ['SS']], [/striker|(centre|center)[- ]forward/, ['ST', 'CF']], [/\bmidfielder/, ['CM']], [/\bdefender/, ['CB']], [/\bforward/, ['ST', 'CF']]];
 function wikiInfo(link) {
   if (!link || !fs.existsSync(wikiFile(link))) return null;
   const t = page(link).text, g = re => (t.match(re) || [])[1] || '';
   const d = t.match(/birth[ _]date[^|}]*(?:\|\s*[md]f\s*=\s*\w+)?\s*\|\s*(\d{4})\s*\|\s*(\d+)\s*\|\s*(\d+)/i), h = t.match(/height\s*=\s*\{\{[^}]*?m\s*=\s*([12]\.\d+)/i);
-  const raw = g(/\|\s*position\s*=\s*([^\n]+)/i).toLowerCase().replace(/<[^>]*>/g, ' ');
-  // le poste cité en premier l'emporte
-  const hit = WPOS.map(([re, v]) => [raw.search(re), v]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0])[0];
-  return { dob: d ? new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])) : null, height: h ? Math.round(+h[1] * 100) : null, pos: hit ? hit[1] : null };
+  const clean = x => x.toLowerCase().replace(/<ref[\s\S]*?(?:\/>|<\/ref>)/g, ' ').replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1').replace(/<[^>]*>/g, ' ');
+  // « plays as a left winger » (intro) puis l'infobox ; un poste précis prime sur « midfielder », « winger »…
+  const raw = clean(g(/plays?(?: primarily| mainly)? as an? ([^.\n]{0,160}?)(?: for | club |\.|\n)/i)) + ' ; ' + clean(g(/\|\s*position\s*=\s*([^\n]+)/i));
+  const vague = new Set(['\\bmidfielder', '\\bdefender', '\\bforward', 'winger', 'full[- ]?back']);
+  const hits = WPOS.map(([re, v]) => ({ at: raw.search(re), v, vague: vague.has(re.source) })).filter(x => x.at >= 0).sort((a, b) => a.vague - b.vague || a.at - b.at);
+  const pos = hits.length ? hits[0].v : null, codes = [...new Set(hits.flatMap(x => /RW/.test(x.v[0]) && x.vague ? ['RW', 'LW'] : x.v))];
+  const sec = pos ? codes.filter(x => !pos.includes(x) && NEAR[pos[0]].includes(x)) : [];
+  return { dob: d ? new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])) : null, height: h ? Math.round(+h[1] * 100) : null, pos, sec };
 }
 
 // ---------- Valeurs du jour ----------
@@ -441,9 +445,10 @@ function build() {
   extra.filter(x => x.live && x.liveSame && x.live.value >= 0.5).forEach(({ u: { e, c }, i, live: v, age }) => {
     if (e.link && !i) needInfo.push(e.link);
     const main = (i && i.pos) || { GK: ['GK'], DF: ['CB'], MF: ['CM'], FW: ['ST', 'CF'] }[e.pos] || ['CM'];
+    const sec = (i && i.pos && i.sec) || [];
     let id = slug(e.shown); if (ids.has(id)) id += '-' + slug(c.name); ids.add(id);
     const p = { id, name: e.shown, age: age || v.age || 24, nat: e.nat, club: c.name, league: c.league, value: v.value >= 8 ? Math.round(v.value) : Math.round(v.value * 10) / 10,
-      positions: main, former: [], posMain: main, posSec: [] };
+      positions: [...main, ...sec], former: [], posMain: main, posSec: sec };
     if (e.no) p.shirt = e.no; if (i && i.height) p.height = i.height;
     out.push(p); added.push(p);
   });
