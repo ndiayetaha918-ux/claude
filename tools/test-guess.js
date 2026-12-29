@@ -26,6 +26,12 @@ const noGK = Object.keys(count('club')).filter(c => !PLAYERS.some(p => p.club ==
 if (noGK.length) console.log('⚠ sans gardien coté dans la source : ' + noGK.join(', '));   // promus, pas une erreur du code
 check('chaque club a un écusson présent sur le disque', Object.keys(count('club')).filter(c => !CLUB_LOGOS[c] || !fs.existsSync(path.join(ROOT, CLUB_LOGOS[c]))));
 
+// L'image doit venir du logo de l'infobox (champ `file`), pas de la première image de l'article
+const SCRAPER = fs.readFileSync(path.join(__dirname, 'scrape-logos.js'), 'utf8');
+const official = new Set([...SCRAPER.matchAll(/\{ name: '((?:[^'\\]|\\.)*)'[^}]*?file: '/g)].map(m => m[1].replace(/\\'/g, "'")));
+check('écussons issus de l\'infobox', [...new Set(PLAYERS.map(p => p.club))].filter(c => !official.has(c)));
+check('écussons légers (< 130 Ko)', [...new Set(Object.values(window.CLUB_LOGOS))].filter(f => fs.statSync(path.join(__dirname, '..', f)).size > 130000));
+
 // Valeurs publiées par la presse après la mise à jour Transfermarkt de décembre 2026
 const REF = { 'Lamine Yamal': 250, 'Erling Haaland': 220, 'Michael Olise': 200, 'Jude Bellingham': 200, 'Khvicha Kvaratskhelia': 130, 'Antonio Nusa': 70, 'Jamal Musiala': 50, 'Rodrygo': 40, 'Joshua Kimmich': 30, 'Jonathan Tah': 22 };
 check('valeurs de référence', Object.entries(REF).filter(([n, v]) => (PLAYERS.find(p => p.name === n) || {}).value !== v).map(x => x[0]));
